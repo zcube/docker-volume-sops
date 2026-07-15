@@ -1,0 +1,47 @@
+{
+  "description": "Decrypt SOPS-encrypted files as Docker volumes and Swarm secrets",
+  "documentation": "https://github.com/zcube/docker-volume-sops",
+  "interface": {
+    "types": ["docker.volumedriver/1.0", "docker.secretprovider/1.0"],
+    "socket": "sops.sock"
+  },
+  "entrypoint": ["/docker-secrets"],
+  "workdir": "/",
+  "network": {
+    "type": "host"
+  },
+  "linux": {
+    "capabilities": ["CAP_SYS_ADMIN"],
+    "allowAllDevices": false
+  },
+  "propagatedMount": "/var/lib/docker-secrets/volumes",
+  "mounts": [
+    {
+      "name": "config",
+      "description": "Host directory holding the SOPS age/PGP key(s) and the encrypted source files. Host and container paths are kept identical so a 'source' option works the same way when testing the raw binary.",
+      "destination": "/etc/docker-secrets",
+      "source": "/etc/docker-secrets",
+      "type": "bind",
+      "options": ["rbind", "ro"]
+    }
+  ],
+  "env": [
+    {
+      "name": "SECRETS_ROOT",
+      "value": "/var/lib/docker-secrets/volumes",
+      "settable": ["value"]
+    },
+    {
+      "name": "SOPS_AGE_KEY_FILE",
+      "description": "Path (inside the plugin) to the age private key used for decryption",
+      "value": "/etc/docker-secrets/age.txt",
+      "settable": ["value"]
+    },
+    {
+      "name": "AWS_REGION",
+      "description": "Region for AWS KMS-encrypted secrets (optional)",
+      "value": "",
+      "settable": ["value"]
+    }
+  ]
+}

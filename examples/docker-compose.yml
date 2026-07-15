@@ -1,0 +1,21 @@
+# Example: consume a SOPS-decrypted secret via the plugin installed as alias "sops".
+#
+# Prereqs:
+#   1. docker plugin install --grant-all-permissions ghcr.io/zcube/docker-volume-sops:latest --alias sops
+#   2. sudo cp examples/age.txt     /etc/docker-secrets/age.txt
+#   3. sudo cp examples/db.enc.yaml /etc/docker-secrets/db.enc.yaml
+services:
+  app:
+    image: alpine:3.21
+    command: sh -c "cat /run/secrets/db.yaml && sleep 3600"
+    volumes:
+      - dbsecret:/run/secrets:ro
+
+volumes:
+  dbsecret:
+    driver: sops
+    driver_opts:
+      source: /etc/docker-secrets/db.enc.yaml
+      # format: yaml        # optional, inferred from the extension
+      # filename: db.yaml   # optional, defaults to the source name minus .enc/.sops
+      # tmpfs: "true"       # optional, default true on Linux

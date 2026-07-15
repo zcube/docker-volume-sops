@@ -1,0 +1,6 @@
+/docker-secrets
+/plugin/
+/examples/age.txt
+/examples/db.yaml
+/examples/db.enc.yaml
+*.tmp

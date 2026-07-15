@@ -1,0 +1,65 @@
+name: release
+
+# Publishes the managed plugin to GHCR:
+#   - on a v* tag: immutable  :<version>-<arch>  plus rolling  :<arch>  (and :latest for amd64)
+#   - manual run : rolling     :<arch>           (and :latest for amd64)
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLUGIN_NAME: ghcr.io/${{ github.repository_owner }}/docker-volume-sops
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+
+      - name: Test
+        run: go test ./...
+
+      - name: Derive version
+        id: v
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=edge" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+      - name: Build & push (${{ matrix.arch }})
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eux
+          # rolling per-arch tag
+          make plugin-push TAG="$ARCH" ARCH="$ARCH" VERSION="$VERSION"
+          # immutable versioned tag (only for real releases)
+          if [ "$VERSION" != "edge" ]; then
+            make plugin-push TAG="$VERSION-$ARCH" ARCH="$ARCH" VERSION="$VERSION"
+          fi
+          # amd64 also publishes :latest by convention
+          if [ "$ARCH" = "amd64" ]; then
+            make plugin-push TAG="latest" ARCH="amd64" VERSION="$VERSION"
+          fi
