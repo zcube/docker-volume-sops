@@ -17,7 +17,8 @@ import (
 //   - the "source" label (absolute path), or
 //   - <baseDir>/<SecretName>.
 //
-// An optional "format" label overrides the extension-based format detection.
+// Optional labels: "format" overrides extension-based detection; "age_key_file"
+// selects a per-secret age identity file instead of the plugin-wide key.
 type secretDriver struct {
 	baseDir string
 }
@@ -38,7 +39,12 @@ func (d *secretDriver) Get(req secrets.Request) secrets.Response {
 		return secrets.Response{Err: fmt.Sprintf("secret source %q not accessible: %v", source, err)}
 	}
 
-	plaintext, err := decryptSource(source, req.SecretLabels["format"])
+	ageKeyFile := req.SecretLabels["age_key_file"]
+	if ageKeyFile != "" && !filepath.IsAbs(ageKeyFile) {
+		return secrets.Response{Err: fmt.Sprintf("age_key_file %q must be an absolute path", ageKeyFile)}
+	}
+
+	plaintext, err := decryptSource(source, req.SecretLabels["format"], ageKeyFile)
 	if err != nil {
 		return secrets.Response{Err: fmt.Sprintf("decrypt %q: %v", source, err)}
 	}

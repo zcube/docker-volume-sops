@@ -3,4 +3,5 @@
 /examples/age.txt
 /examples/db.yaml
 /examples/db.enc.yaml
+/examples/perkey/
 *.tmp

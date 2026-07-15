@@ -65,6 +65,34 @@ Or via Compose — see [`examples/docker-compose.yml`](examples/docker-compose.y
 | `format` | | inferred from extension | `json` \| `yaml` \| `dotenv` \| `binary`. |
 | `filename` | | source name minus `.enc`/`.sops` | Name of the decrypted file inside the volume. |
 | `tmpfs` | | `true` (Linux) | Back the mount with an in-RAM tmpfs. |
+| `age_key_file` | | plugin default | Absolute path (plugin-visible) to a **per-volume** age identity file. |
+
+### Per-volume / per-secret keys
+
+By default the plugin uses one shared age key (`SOPS_AGE_KEY_FILE`). To scope a
+different key per volume, point `age_key_file` at another identity file — it
+becomes the *only* age key used for that volume's decryption:
+
+```bash
+docker volume create -d sops \
+  -o source=/etc/docker-secrets/teamA.enc.yaml \
+  -o age_key_file=/etc/docker-secrets/keys/teamA.txt teamA
+```
+
+For Swarm secrets, use the `age_key_file` label likewise:
+
+```bash
+docker secret create --driver sops \
+  --label source=/etc/docker-secrets/teamA.enc.yaml \
+  --label age_key_file=/etc/docker-secrets/keys/teamA.txt teamA
+```
+
+**Note — "per-container" keys:** the volume `Mount` API does not tell the plugin
+*which container* is mounting, so a key cannot be chosen from the consuming
+container's identity/env. Give each container its own volume (each with its own
+`age_key_file`) to achieve the same effect. The plugin is one shared process, so
+it can read every key file it is pointed at — for hard tenant isolation, run
+separate plugin instances (distinct alias + bind mount + key dir) per tenant.
 
 ## Use it — secret provider (Swarm)
 

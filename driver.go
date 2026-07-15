@@ -16,13 +16,14 @@ import (
 // so that volume definitions survive plugin restarts. The connections counter
 // is runtime-only (mounts do not survive a host reboot anyway).
 type sopsVolume struct {
-	Name      string            `json:"name"`
-	Source    string            `json:"source"`   // host path to the SOPS-encrypted file
-	Format    string            `json:"format"`   // json | yaml | dotenv | binary
-	Filename  string            `json:"filename"` // decrypted file name inside the mountpoint
-	Tmpfs     bool              `json:"tmpfs"`    // mount the target as tmpfs (RAM) before decrypting
-	Options   map[string]string `json:"options"`  // raw create options, for introspection
-	CreatedAt string            `json:"created_at"`
+	Name       string            `json:"name"`
+	Source     string            `json:"source"`       // host path to the SOPS-encrypted file
+	Format     string            `json:"format"`       // json | yaml | dotenv | binary
+	Filename   string            `json:"filename"`     // decrypted file name inside the mountpoint
+	Tmpfs      bool              `json:"tmpfs"`        // mount the target as tmpfs (RAM) before decrypting
+	AgeKeyFile string            `json:"age_key_file"` // per-volume age identity file (empty = plugin default)
+	Options    map[string]string `json:"options"`      // raw create options, for introspection
+	CreatedAt  string            `json:"created_at"`
 
 	connections int `json:"-"` // active mount refcount (not persisted)
 }
@@ -154,14 +155,25 @@ func (d *sopsDriver) Create(r *volume.CreateRequest) error {
 		return fmt.Errorf("'filename' must not contain a path separator: %q", filename)
 	}
 
+	ageKeyFile := r.Options["age_key_file"]
+	if ageKeyFile != "" {
+		if !filepath.IsAbs(ageKeyFile) {
+			return fmt.Errorf("option 'age_key_file' must be an absolute path, got %q", ageKeyFile)
+		}
+		if _, err := os.Stat(ageKeyFile); err != nil {
+			return fmt.Errorf("age_key_file %q not accessible: %w", ageKeyFile, err)
+		}
+	}
+
 	v := &sopsVolume{
-		Name:      r.Name,
-		Source:    source,
-		Format:    format,
-		Filename:  filename,
-		Tmpfs:     parseBool(r.Options["tmpfs"], defaultTmpfs),
-		Options:   r.Options,
-		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		Name:       r.Name,
+		Source:     source,
+		Format:     format,
+		Filename:   filename,
+		Tmpfs:      parseBool(r.Options["tmpfs"], defaultTmpfs),
+		AgeKeyFile: ageKeyFile,
+		Options:    r.Options,
+		CreatedAt:  time.Now().UTC().Format(time.RFC3339),
 	}
 	d.volumes[r.Name] = v
 	return d.saveState()
@@ -225,7 +237,7 @@ func (d *sopsDriver) materialise(v *sopsVolume, mp string) error {
 		}
 	}
 
-	plaintext, err := decryptSource(v.Source, v.Format)
+	plaintext, err := decryptSource(v.Source, v.Format, v.AgeKeyFile)
 	if err != nil {
 		if v.Tmpfs {
 			_ = unmountTmpfs(mp)
@@ -300,11 +312,12 @@ func (d *sopsDriver) toAPI(v *sopsVolume) *volume.Volume {
 		Mountpoint: d.mountpoint(v.Name),
 		CreatedAt:  v.CreatedAt,
 		Status: map[string]interface{}{
-			"source":      v.Source,
-			"format":      v.Format,
-			"filename":    v.Filename,
-			"tmpfs":       v.Tmpfs,
-			"connections": v.connections,
+			"source":       v.Source,
+			"format":       v.Format,
+			"filename":     v.Filename,
+			"tmpfs":        v.Tmpfs,
+			"age_key_file": v.AgeKeyFile,
+			"connections":  v.connections,
 		},
 	}
 }
